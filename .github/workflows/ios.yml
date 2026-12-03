@@ -1,0 +1,23 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned iPhone package
+        run: bash ios/build-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NinebotDebug-iOS
+          path: ios/build/NinebotDebug.ipa
+          if-no-files-found: error
