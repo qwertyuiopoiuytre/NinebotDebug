@@ -1,5 +1,13 @@
 # 九号调试
 
+## iPhone 版下载与安装
+
+在 [GitHub Releases](https://github.com/qwertyuiopoiuytre/NinebotDebug/releases) 查看 iOS 预览版。下载 `NinebotDebug.ipa` 后，可用全能签签名并安装到运行 iOS 16 或更新版本的 iPhone。
+
+内置 DIS/TFT 固件面向 Mz MIX 2024 对应板卡。Fz1 60 固件写入和回滚尚未适配。
+
+[查看 iOS 源码与构建说明](ios/Sources/README.md)
+
 面向 Mz MIX 2024 组合仪表的 Android BLE 工具，包含 Encryption2 认证、DIS/TFT
 IAP 写入、固件回滚和常用诊断功能。
 
