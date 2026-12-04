@@ -23,17 +23,21 @@ struct Firmware {
         self.data = data
         hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         if board == .tft && Self.unsupportedTFT.contains(hash) { throw VehicleError("该开机动画固件已被禁用") }
+        if let asset, asset.board != board { throw VehicleError("固件与选择的板卡不匹配") }
     }
 
     private static let unsupportedTFT: Set<String> = [
         "118da1b5c89878569c3b4229da0189fb0aa76cfa2024732cd48f87e06ab3772b",
         "307c516bbffe4619661948175d943a4b8e32e494b2f229700e60fc4a478266c9",
         "f5c44dda8567b282472304ea97029e3a687de30df9f527a8e92e6b085e040389",
+        "7888e9b90254df5e74bfef99e1c44c8ea9a76759ccf09da804af137222bf1929",
     ]
 
     var label: String {
-        FirmwareAsset.all.first(where: { $0.board == board && $0.hash == hash })?.title ?? "自定义固件"
+        asset?.title ?? "自定义固件"
     }
+
+    var asset: FirmwareAsset? { FirmwareAsset.all.first { $0.hash == hash } }
 }
 
 struct FirmwareAsset: Identifiable {
@@ -41,6 +45,8 @@ struct FirmwareAsset: Identifiable {
     let title: String
     let name: String
     let hash: String
+    var profile: FirmwareProfile = .mzMix2024
+    var thirdParty = false
     var id: String { name }
 
     func load() throws -> Firmware {
@@ -59,14 +65,23 @@ struct FirmwareAsset: Identifiable {
         .init(board: .dis, title: "原厂 + 时间电压 V1", name: "DIS_WMDLB25FKA0960_v601_time_voltage_v1_blueEncrypt", hash: "406b2d3bc67ca73159d2308975d3db827d80671427859fbf133c3147034d803a"),
         .init(board: .dis, title: "原厂 + 时间电压 V2", name: "DIS_WMDLB25FKA0960_v601_time_voltage_v2_index33_blueEncrypt", hash: "9374be930b5c176270a3c2e0001a9fbfe8b1ac5095c890a1db170822beaf23e5"),
         .init(board: .dis, title: "恢复 DIS 原厂固件", name: "DIS_WMDLB25FKA0960_v601_blueEncrypt", hash: "7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5"),
-        .init(board: .tft, title: "写入 TFT 自定义视觉版", name: "TFT_Z019CYX25E8C8297_v341_custom_eye_blueEncrypt", hash: "7888e9b90254df5e74bfef99e1c44c8ea9a76759ccf09da804af137222bf1929"),
         .init(board: .tft, title: "恢复 TFT 原厂固件", name: "TFT_Z019CYX25E8C8297_v341_blueEncrypt", hash: "6610f143cc2c11b0ede7815db923e775f0751aea42653995b7eb063c02583bfa"),
+        .init(board: .dis, title: "恢复 DIS 原厂固件", name: "MZ3_30_original", hash: "05ce8df3d7e987291254e627da1e5dcac31f27fdbb03bb125ce5d23c099cd1ac", profile: .mz3),
+        .init(board: .dis, title: "写入 DIS 速度解锁", name: "MZ3_30_speed", hash: "120cae28f60ea52fcf0f595800867916f84127822aebfc741eb09438649a6d24", profile: .mz3),
+        .init(board: .dis, title: "恢复 DIS 原厂固件", name: "MMAX2_110P_stock", hash: "412b037f2ddc043316cfb90625535be7cca685c630ff4b65d0d29f38c536d28c", profile: .mmax2),
+        .init(board: .dis, title: "写入 DIS 速度解锁", name: "MMAX2_110P_speed", hash: "0e463517e5e06d547525681e459807b21bc81496dd5c38d7d322e5e330a82641", profile: .mmax2, thirdParty: true),
+        .init(board: .dis, title: "恢复 DIS 原厂固件", name: "MZMIX25_stock", hash: "10c06f9fb2fafeeefa9d6b5b5f2a23a571afa5b0392d961de9343c7299b835fe", profile: .mzMix2025),
+        .init(board: .dis, title: "写入 DIS 速度解锁", name: "MZMIX25_speed", hash: "c0023c8fbddc0ad9cc258203511becc8228633adf437f8a322c0b1369bc519bc", profile: .mzMix2025, thirdParty: true),
     ]
 }
 
 extension Vehicle {
     func flash(_ firmware: Firmware) {
         guard authenticated else { return }
+        guard firmware.asset.map({ canWrite($0.profile) }) ?? true else {
+            report("当前车辆与所选固件型号不匹配")
+            return
+        }
         beginOperation {
             self.updateProgress(0)
             self.report("\(firmware.board.title) 写入 \(firmware.name)")
@@ -78,6 +93,12 @@ extension Vehicle {
                 throw error
             }
         }
+    }
+
+    func canWrite(_ profile: FirmwareProfile) -> Bool {
+        guard let modelCode else { return false }
+        if modelCode == "2PDA" { return profile == .mmax2 }
+        return FirmwareProfile.match(modelCode) == profile
     }
 
     func setLights(_ rgbw: [UInt8]) {

@@ -12,7 +12,6 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     }
 
     private struct Identity {
-        let saved: Bool
         let auth: [UInt8]
         let serialBytes: [UInt8]
         var serial: String { String(decoding: serialBytes, as: UTF8.self) }
@@ -38,12 +37,12 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published private(set) var connected = false
     @Published private(set) var identified = false
     @Published private(set) var authenticated = false
-    @Published private(set) var cached = false
     @Published private(set) var busy = false
     @Published private(set) var status = "请扫描附近仪表"
     @Published private(set) var logs: [String] = []
     @Published private(set) var progress: Double?
     @Published private(set) var maskedSerial = ""
+    @Published private(set) var modelCode: String?
 
     private var manager: CBCentralManager?
     private var peripheral: CBPeripheral?
@@ -134,8 +133,8 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         authenticated = false
         connected = false
         identified = false
-        cached = false
         maskedSerial = ""
+        modelCode = nil
         report(reason)
     }
 
@@ -161,20 +160,6 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             guard reply[6] == 1 else { throw VehicleError("车辆拒绝临时配对") }
             try self.crypto?.establish(password: key, auth: identity.auth)
             try await self.authenticate(identity)
-            try PairingKeys.save(key, for: identity.serial)
-            self.cached = true
-        }
-    }
-
-    func login() {
-        beginOperation {
-            guard let identity = self.identity, identity.saved,
-                  let key = PairingKeys.load(for: identity.serial) else {
-                throw VehicleError("未找到本机密钥，请临时配对")
-            }
-            self.report("正在使用本机保存的密钥认证…")
-            try self.establish(key, auth: identity.auth)
-            try await self.authenticate(identity)
         }
     }
 
@@ -199,14 +184,14 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         let frame = try await request([0x5a, 0xa5, 0, 0x3e, 4, 0x5b, 0], seconds: 6, initial: true) {
             $0.count >= 37 && $0[3] == 4 && $0[5] == 0x5b
         }
-        let identity = Identity(saved: frame[6] != 0, auth: Array(frame[7..<23]),
+        let identity = Identity(auth: Array(frame[7..<23]),
                                 serialBytes: Array(frame[23..<37]))
         guard identity.serial.range(of: "^[A-Z0-9]{14}$", options: .regularExpression) != nil else {
             throw VehicleError("车辆未返回有效的 14 字节序列号")
         }
         self.identity = identity
         maskedSerial = "****" + String(identity.serial.suffix(4))
-        cached = identity.saved && PairingKeys.load(for: identity.serial) != nil
+        modelCode = VehicleModel.code(for: identity.serial)
         identified = true
         report("已识别仪表 \(maskedSerial)")
     }
@@ -348,7 +333,7 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
         let matches = Self.suffixes.contains { services.contains(CBUUID(string: "6e400001-" + $0)) }
         let nameMatches = name.range(of: "^0W[A-Z0-9]{12}$", options: .regularExpression) != nil
-        guard unfiltered || matches || nameMatches else { return }
+        guard unfiltered || matches || nameMatches || VehicleModel.isKnownAdvertisement(name) else { return }
         let device = Device(peripheral: peripheral, name: name, rssi: RSSI.intValue)
         if let index = devices.firstIndex(where: { $0.id == device.id }) { devices[index] = device }
         else { devices.append(device) }
@@ -419,35 +404,5 @@ final class Vehicle: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         if let error { disconnect(error.localizedDescription); return }
         awaitingWriteAck = false
         drainWrites()
-    }
-}
-
-private enum PairingKeys {
-    private static func query(_ serial: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "NinebotDebug.Encryption2",
-         kSecAttrAccount as String: serial]
-    }
-
-    static func load(for serial: String) -> [UInt8]? {
-        var query = query(serial)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, data.count == 16 else { return nil }
-        return Array(data)
-    }
-
-    static func save(_ key: [UInt8], for serial: String) throws {
-        let lookup = query(serial)
-        let values = [kSecValueData as String: Data(key)]
-        var status = SecItemUpdate(lookup as CFDictionary, values as CFDictionary)
-        if status == errSecItemNotFound {
-            var item = lookup.merging(values) { _, newValue in newValue }
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            status = SecItemAdd(item as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw VehicleError("认证成功，密钥存储失败（\(status)）") }
     }
 }

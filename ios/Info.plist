@@ -9,8 +9,8 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>NinebotDebug</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>2.6.6</string>
-    <key>CFBundleVersion</key><string>46</string>
+    <key>CFBundleShortVersionString</key><string>2.6.8</string>
+    <key>CFBundleVersion</key><string>48</string>
     <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
     <key>MinimumOSVersion</key><string>16.0</string>
     <key>NSBluetoothAlwaysUsageDescription</key><string>通过蓝牙连接九号仪表，读取诊断信息并执行用户确认的固件更新。</string>

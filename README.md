@@ -4,7 +4,7 @@
 
 在 [GitHub Releases](https://github.com/qwertyuiopoiuytre/NinebotDebug/releases) 查看 iOS 预览版。下载 `NinebotDebug.ipa` 后，可用全能签签名并安装到运行 iOS 16 或更新版本的 iPhone。
 
-内置 DIS/TFT 固件面向 Mz MIX 2024 对应板卡。Fz1 60 固件写入和回滚尚未适配。
+iOS 2.6.8 内置 Mz MIX 2024、Mz3 30、Mmax2 110P 和 MZ MIX 25 的 DIS 固件。原厂 TFT 固件仅适用于 Mz MIX 2024。Fz1 60（`26DA`）可显示车型，固件写入和回滚尚未适配。
 
 [查看 iOS 源码与构建说明](ios/Sources/README.md)
 
